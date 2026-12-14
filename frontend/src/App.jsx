@@ -151,6 +151,7 @@ function Project({ id, back }) {
   const [runs, , reloadRuns] = usePoll(() => api.runs(id), [id], (d) => d?.some((r) => ["queued", "installing", "running"].includes(r.status)));
   const [base, setBase] = useState("");
   const [install, setInstall] = useState(false);
+  const installInitRef = useRef(false);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -176,6 +177,12 @@ function Project({ id, back }) {
   }, [id, reload]);
 
   const isGithub = p?.source === "github" && p?.status === "ready";
+  useEffect(() => {
+    if (!installInitRef.current && p?.detection?.setup_cmd && runs) {
+      installInitRef.current = true;
+      if (!runs.some((r) => r.status === "done" && r.result?.exit_code === 0)) setInstall(true);
+    }
+  }, [p, runs]);
   useEffect(() => {
     if (!isGithub) return;
     let stop = false;
@@ -266,7 +273,7 @@ function Project({ id, back }) {
           <RunsTable runs={runs || []} />
         </div>
         <Compare runs={runs || []} />
-        <History id={id} p={p} runs={runs || []} />
+        <History id={id} p={p} runs={runs || []} install={install} />
       </>)}
     </>
   );

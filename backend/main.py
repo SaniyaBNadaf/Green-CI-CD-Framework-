@@ -41,6 +41,7 @@ class RunIn(BaseModel):
 
 class BackfillIn(BaseModel):
     count: int = 5
+    install: bool = False
     timeout_s: int = 1800
 
 
@@ -282,7 +283,7 @@ def start_runs(pid: str, body: RunIn):
 def _execute(p, jobs, body, analysis=None):
     analysis = analysis or p["analysis"]
     info, imp, head = p["detection"], analysis["impact"], analysis.get("head_sha")
-    if body.install and info.get("setup_cmd"):
+    if getattr(body, "install", False) and info.get("setup_cmd"):
         for _, rid in jobs:
             db.update_run(rid, "installing")
         try:
@@ -434,6 +435,7 @@ def _backfill(pid, shas, body):
     try:
         orig = gitinfo.git(path, "rev-parse", "--abbrev-ref", "HEAD").strip()
         try:
+            need_install = getattr(body, "install", False)
             for sha in shas:  # oldest first
                 gitinfo.git(path, "checkout", "-q", "-f", "--detach", sha)
                 a = analyze_commit(p, sha)
@@ -442,7 +444,9 @@ def _backfill(pid, shas, body):
                 q = dict(p, detection=detect.detect(path))
                 modes = ("conventional", "green")
                 ids = [db.create_run(pid, m) for m in modes]
-                _execute(q, list(zip(modes, ids)), body, analysis=a)
+                run_body = RunIn(mode="both", install=need_install, timeout_s=body.timeout_s)
+                need_install = False
+                _execute(q, list(zip(modes, ids)), run_body, analysis=a)
         finally:
             gitinfo.git(path, "checkout", "-q", "-f", orig)
     except Exception:

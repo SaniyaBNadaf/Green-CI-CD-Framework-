@@ -4,7 +4,7 @@ import { api } from "./api.js";
 
 const fmt = (v, unit = "") => (v == null ? "-" : `${v}${unit}`);
 
-export function History({ id, p, runs }) {
+export function History({ id, p, runs, install = false }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function History({ id, p, runs }) {
   const backfill = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api.backfill(id, { count: 5 });
+      const r = await api.backfill(id, { count: 5, install });
       setMsg(r.commits ? `Running both pipelines on ${r.commits} commit(s). This takes a few minutes.` : "Every recent commit already has measured runs.");
       load();
     } catch (e) { setMsg(e.message); }
@@ -99,33 +99,45 @@ export function History({ id, p, runs }) {
         <div className="charts">
           <div className="panel chart">
             <h4>Energy saved per {unit} (%, {label})</h4>
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={chart}>
-                <CartesianGrid vertical={false} stroke="#d6ded7" />
-                <XAxis dataKey="name" />
-                <YAxis width={44} unit="%" />
-                <Tooltip />
-                <Bar dataKey="saved" name="Energy saved" fill="#23764a" radius={[4, 4, 0, 0]} />
-                {s.avg_energy_saved_pct != null && (
-                  <ReferenceLine y={s.avg_energy_saved_pct} stroke="#a86a12" strokeDasharray="5 4"
-                    label={{ value: `average ${s.avg_energy_saved_pct}%`, fill: "#a86a12", fontSize: 12, position: "insideTopRight" }} />
-                )}
-              </BarChart>
-            </ResponsiveContainer>
+            {s.measured_commits > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={chart}>
+                  <CartesianGrid vertical={false} stroke="#d6ded7" />
+                  <XAxis dataKey="name" />
+                  <YAxis width={44} unit="%" />
+                  <Tooltip />
+                  <Bar dataKey="saved" name="Energy saved" fill="#23764a" radius={[4, 4, 0, 0]} />
+                  {s.avg_energy_saved_pct != null && (
+                    <ReferenceLine y={s.avg_energy_saved_pct} stroke="#a86a12" strokeDasharray="5 4"
+                      label={{ value: `average ${s.avg_energy_saved_pct}%`, fill: "#a86a12", fontSize: 12, position: "insideTopRight" }} />
+                  )}
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="hint" style={{ padding: "70px 8px", textAlign: "center" }}>
+                No passing paired runs yet. Click <b>{isGit ? "Run last 5 commits" : "Run both and compare"}</b> to populate this chart.
+              </p>
+            )}
           </div>
           <div className="panel chart">
             <h4>Energy per {unit} (J, {label})</h4>
-            <ResponsiveContainer width="100%" height={220}>
-              <BarChart data={chart}>
-                <CartesianGrid vertical={false} stroke="#d6ded7" />
-                <XAxis dataKey="name" />
-                <YAxis width={44} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="conventional" name="Conventional" fill="#5b6b7a" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="green" name="Green" fill="#23764a" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {s.measured_commits > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={chart}>
+                  <CartesianGrid vertical={false} stroke="#d6ded7" />
+                  <XAxis dataKey="name" />
+                  <YAxis width={44} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar dataKey="conventional" name="Conventional" fill="#5b6b7a" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="green" name="Green" fill="#23764a" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <p className="hint" style={{ padding: "70px 8px", textAlign: "center" }}>
+                Conventional vs Green energy bars will appear here once paired runs finish.
+              </p>
+            )}
           </div>
           <div className="panel chart">
             <h4>Tests green runs vs skips, per {unit}</h4>
