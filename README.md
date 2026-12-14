@@ -62,4 +62,4 @@ Access Green ci/cd here:https://green-ci-cd-framework.onrender.com/
 
 `POST /api/projects` · `POST /api/projects/upload` · `GET /api/projects[/{id}]` · `DELETE /api/projects/{id}`
 `POST /api/projects/{id}/analyze` · `POST /api/projects/{id}/runs` (`mode`: conventional | green | both) · `GET /api/projects/{id}/runs`
-Interactive docs at http://localhost:4000/docs.
+
