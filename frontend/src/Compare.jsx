@@ -6,7 +6,12 @@ const C = { conventional: "#5b6b7a", green: "#23764a" };
 function latestPair(runs) {
   const done = runs.filter((r) => r.status === "done" && r.result);
   for (const g of done.filter((r) => r.mode === "green")) {
-    const c = done.find((r) => r.mode === "conventional" && r.result.head_sha === g.result.head_sha && r.created_at <= g.created_at + 600);
+    const c = done.find(
+      (r) =>
+        r.mode === "conventional" &&
+        (r.result.head_sha ?? null) === (g.result.head_sha ?? null) &&
+        Math.abs(r.created_at - g.created_at) <= 3600
+    );
     if (c) return [c.result, g.result];
   }
   return null;
@@ -16,7 +21,19 @@ const saving = (c, g) => (c > 0 ? Math.round(((c - g) / c) * 100) : 0);
 
 export function Compare({ runs }) {
   const pair = latestPair(runs);
-  if (!pair) return null;
+  if (!pair) {
+    return (
+      <>
+        <h2>Conventional vs green</h2>
+        <div className="panel">
+          <p className="hint" style={{ margin: 0 }}>
+            No completed Conventional + Green comparison yet. Click <b>Run both and compare</b> above to generate
+            Duration, CPU time, Peak memory, Energy, and CPU usage charts.
+          </p>
+        </div>
+      </>
+    );
+  }
   const [c, g] = pair;
   const metrics = [
     ["Duration (s)", "duration_s"], ["CPU time (s)", "cpu_seconds"],

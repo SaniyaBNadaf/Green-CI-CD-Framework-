@@ -53,6 +53,10 @@ def _repo_path(pid):
 
 def _finish_setup(pid, path):
     db.update_project(pid, status="ready", detection=detect.detect(path))
+    try:
+        _do_analysis(db.get_project(pid), None, "HEAD")
+    except Exception:
+        pass
 
 
 def _safe_extract(zf, dest):
@@ -314,6 +318,14 @@ def _pct(c, g):
     return round((c - g) / c * 100, 1) if c and c > 0 else 0.0
 
 
+def _pair_metrics(c, g):
+    keep = ("duration_s", "cpu_seconds", "peak_mem_mb", "energy_j")
+    return {"conv": {k: c[k] for k in keep}, "green": {k: g[k] for k in keep},
+            "energy_method": c.get("energy_method"),
+            "saving": {"time": _pct(c["duration_s"], g["duration_s"]), "cpu": _pct(c["cpu_seconds"], g["cpu_seconds"]),
+                       "energy": _pct(c["energy_j"], g["energy_j"])}}
+
+
 def _measured(runs, sha7):
     """Newest successful conventional + green run for this commit, with the savings between them."""
     def pick(mode):
@@ -326,11 +338,7 @@ def _measured(runs, sha7):
     c, g = pick("conventional"), pick("green")
     if not c or not g:
         return None
-    keep = ("duration_s", "cpu_seconds", "peak_mem_mb", "energy_j")
-    return {"conv": {k: c[k] for k in keep}, "green": {k: g[k] for k in keep},
-            "energy_method": c.get("energy_method"),
-            "saving": {"time": _pct(c["duration_s"], g["duration_s"]), "cpu": _pct(c["cpu_seconds"], g["cpu_seconds"]),
-                       "energy": _pct(c["energy_j"], g["energy_j"])}}
+    return _pair_metrics(c, g)
 
 
 def _summary(rows):
@@ -366,16 +374,46 @@ def _history(p, limit):
     return rows
 
 
+def _zip_history(p, limit):
+    """Build run-pair rows for ZIP uploads without git history so comparison charts still render."""
+    done = [r for r in reversed(db.list_runs(p["id"])) if r["status"] == "done" and r.get("result")]
+    convs = [r for r in done if r["mode"] == "conventional"]
+    greens = [r for r in done if r["mode"] == "green"]
+    files_n = (p.get("detection") or {}).get("file_count", 0)
+    rows = []
+    for idx, (cr, gr) in enumerate(zip(convs, greens), start=1):
+        c, g = cr["result"], gr["result"]
+        total, sel = g.get("tests_total", 0), g.get("tests_selected", 0)
+        rows.append({
+            "sha": f"Run #{idx}",
+            "message": "ZIP snapshot",
+            "author": "-",
+            "date": "",
+            "files_changed": files_n,
+            "added": 0,
+            "deleted": 0,
+            "tests_selected": sel,
+            "tests_total": total,
+            "full_run": not g.get("selective", False),
+            "tests_skipped_pct": round((1 - sel / total) * 100, 1) if total else 0.0,
+            "measured": _pair_metrics(c, g),
+        })
+    return list(reversed(rows[-limit:]))
+
+
 @app.get("/api/projects/{pid}/history")
 def history(pid: str, limit: int = 10):
     p = _get(pid)
     if p["status"] != "ready":
         raise HTTPException(409, "Project is not ready yet")
+    lim = max(1, min(limit, 30))
     if not gitinfo.is_repo(p["path"]):
-        return {"commits": [], "summary": _summary([]), "backfilling": False, "note": "No git history in this project"}
-    rows = _history(p, max(1, min(limit, 30)))
+        rows = _zip_history(p, lim)
+        return {"commits": rows, "summary": _summary(rows), "backfilling": False,
+                "has_git": False, "note": "No git history in this project"}
+    rows = _history(p, lim)
     return {"commits": rows, "summary": _summary(rows), "backfilling": pid in BACKFILLING,
-            "auto_run": bool(p.get("auto_run"))}
+            "has_git": True, "auto_run": bool(p.get("auto_run"))}
 
 
 def _backfill(pid, shas, body):

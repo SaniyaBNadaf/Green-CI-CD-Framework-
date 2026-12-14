@@ -22,6 +22,8 @@ def commit_count(path):
 
 
 def head_sha(path):
+    if not is_repo(path):
+        return None
     try:
         return git(path, "rev-parse", "--short", "HEAD").strip()
     except RuntimeError:
@@ -97,6 +99,8 @@ def sync(path):
 
 def recent_commits(path, limit=10):
     """Newest commits that have a parent to diff against (skips the shallow-clone boundary)."""
+    if not is_repo(path):
+        return []
     out = git(path, "log", "-n", str(limit * 2 + 5), "--pretty=%H\x1f%an\x1f%aI\x1f%s", "HEAD")
     commits = []
     for line in out.splitlines():

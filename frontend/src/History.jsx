@@ -46,27 +46,35 @@ export function History({ id, p, runs }) {
     green: r.measured ? r.measured.green.energy_j : null,
   }));
   const label = s.energy_method === "measured" ? "measured" : "estimated";
+  const isGit = data.has_git !== false;
+  const unit = isGit ? "commit" : "run";
 
   return (
     <>
-      <h2>Per-commit analysis and averages</h2>
+      <h2>{isGit ? "Per-commit analysis and averages" : "Run comparison history and averages"}</h2>
       <div className="panel">
-        <div className="row">
-          <button className="btn" disabled={busy || running || data.backfilling} onClick={backfill}>
-            {data.backfilling ? "Running recent commits…" : "Run last 5 commits"}
-          </button>
-          <span className="hint">
-            Checks out each recent commit, runs conventional and green on it, then returns to the newest code.
-            Turn on auto-run above to add every future commit automatically.
-          </span>
-        </div>
+        {isGit ? (
+          <div className="row">
+            <button className="btn" disabled={busy || running || data.backfilling} onClick={backfill}>
+              {data.backfilling ? "Running recent commits…" : "Run last 5 commits"}
+            </button>
+            <span className="hint">
+              Checks out each recent commit, runs conventional and green on it, then returns to the newest code.
+              Turn on auto-run above to add every future commit automatically.
+            </span>
+          </div>
+        ) : (
+          <p className="hint" style={{ margin: 0 }}>
+            ZIP upload (no git history) — showing measured results from your pipeline runs. Click <b>Run both and compare</b> above to add comparison charts.
+          </p>
+        )}
         {msg && <p className="hint">{msg}</p>}
       </div>
 
       <div className="panel">
         <div className="grid">
-          <div className="kv"><b>Commits analyzed</b><span>{s.commits}</span></div>
-          <div className="kv"><b>Commits with both runs</b><span>{s.measured_commits}</span></div>
+          <div className="kv"><b>{isGit ? "Commits analyzed" : "Runs analyzed"}</b><span>{s.commits}</span></div>
+          <div className="kv"><b>{isGit ? "Commits with both runs" : "Paired runs"}</b><span>{s.measured_commits}</span></div>
           <div className="kv"><b>Avg tests skipped</b><span>{fmt(s.avg_tests_skipped_pct, "%")}</span></div>
           <div className="kv"><b>Avg time saved</b><span>{fmt(s.avg_time_saved_pct, "%")}</span></div>
           <div className="kv"><b>Avg CPU time saved</b><span>{fmt(s.avg_cpu_saved_pct, "%")}</span></div>
@@ -75,10 +83,14 @@ export function History({ id, p, runs }) {
           <div className="kv"><b>Total energy saved</b><span>{fmt(s.total_energy_saved_j, " J")}</span></div>
         </div>
         {s.measured_commits === 0 && (
-          <p className="hint">No commit has both a conventional and a green run yet. Use "Run last 5 commits", or run both pipelines on the newest commit.</p>
+          <p className="hint">
+            {isGit
+              ? 'No commit has both a conventional and a green run yet. Use "Run last 5 commits", or run both pipelines on the newest commit.'
+              : 'No paired run yet. Click "Run both and compare" above to measure conventional vs green.'}
+          </p>
         )}
         <p className="hint">
-          "Avg" is the mean of each commit's own saving. "Overall" compares the summed totals, so heavier commits count for more.
+          "Avg" is the mean of each {unit}'s own saving. "Overall" compares the summed totals, so heavier {unit}s count for more.
           Short runs are noisy, so treat small differences with care.
         </p>
       </div>
@@ -86,7 +98,7 @@ export function History({ id, p, runs }) {
       {rows.length > 0 && (
         <div className="charts">
           <div className="panel chart">
-            <h4>Energy saved per commit (%, {label})</h4>
+            <h4>Energy saved per {unit} (%, {label})</h4>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={chart}>
                 <CartesianGrid vertical={false} stroke="#d6ded7" />
@@ -102,7 +114,7 @@ export function History({ id, p, runs }) {
             </ResponsiveContainer>
           </div>
           <div className="panel chart">
-            <h4>Energy per commit (J, {label})</h4>
+            <h4>Energy per {unit} (J, {label})</h4>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={chart}>
                 <CartesianGrid vertical={false} stroke="#d6ded7" />
@@ -116,7 +128,7 @@ export function History({ id, p, runs }) {
             </ResponsiveContainer>
           </div>
           <div className="panel chart">
-            <h4>Tests green runs vs skips, per commit</h4>
+            <h4>Tests green runs vs skips, per {unit}</h4>
             <ResponsiveContainer width="100%" height={220}>
               <BarChart data={chart}>
                 <CartesianGrid vertical={false} stroke="#d6ded7" />
@@ -135,7 +147,7 @@ export function History({ id, p, runs }) {
       <div className="panel scroll">
         <table>
           <thead>
-            <tr><th>Commit</th><th>Message</th><th>Files</th><th>+ / -</th><th>Tests run</th>
+            <tr><th>{isGit ? "Commit" : "Run"}</th><th>Message</th><th>Files</th><th>+ / -</th><th>Tests run</th>
               <th>Conventional</th><th>Green</th><th>Energy saved</th></tr>
           </thead>
           <tbody>
@@ -151,7 +163,7 @@ export function History({ id, p, runs }) {
                 <td className="num">{r.measured ? `${r.measured.saving.energy}%` : "not run yet"}</td>
               </tr>
             ))}
-            {data.commits.length === 0 && <tr><td colSpan={8}>No commits with history to analyze.</td></tr>}
+            {data.commits.length === 0 && <tr><td colSpan={8}>{isGit ? "No commits with history to analyze." : "No completed run pairs yet."}</td></tr>}
           </tbody>
         </table>
       </div>
