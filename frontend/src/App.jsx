@@ -148,7 +148,7 @@ function NewProject({ done }) {
 
 function Project({ id, back }) {
   const [p, perr, reload] = usePoll(() => api.project(id), [id], (d) => d?.status === "cloning");
-  const [runs, , reloadRuns] = usePoll(() => api.runs(id), [id], (d) => d?.some((r) => r.status === "queued" || r.status === "running"));
+  const [runs, , reloadRuns] = usePoll(() => api.runs(id), [id], (d) => d?.some((r) => ["queued", "installing", "running"].includes(r.status)));
   const [base, setBase] = useState("");
   const [install, setInstall] = useState(false);
   const [busy, setBusy] = useState(null);
@@ -161,7 +161,7 @@ function Project({ id, back }) {
   const busyRef = useRef(false);
   const runningRef = useRef(false);
   autoRef.current = auto;
-  runningRef.current = !!runs?.some((r) => r.status === "queued" || r.status === "running");
+  runningRef.current = !!runs?.some((r) => ["queued", "installing", "running"].includes(r.status));
 
   const doSync = useCallback(async (automatic) => {
     if (busyRef.current) return;
@@ -204,7 +204,7 @@ function Project({ id, back }) {
   const analyze = act("analyze", async () => { await api.analyze(id, { base: base || null }); reload(); });
   const run = (mode) => act(mode, async () => { await api.startRuns(id, { mode, install }); reload(); reloadRuns(); });
   const a = p.analysis, d = p.detection;
-  const active = runs?.some((r) => r.status === "queued" || r.status === "running");
+  const active = runs?.some((r) => ["queued", "installing", "running"].includes(r.status));
 
   return (
     <>
@@ -258,7 +258,10 @@ function Project({ id, back }) {
             <button className="btn ghost" disabled={active || busy} onClick={run("green")}>Green only</button>
             {d.setup_cmd && <label style={{ margin: 0, fontWeight: 400 }}><input type="checkbox" checked={install} onChange={(e) => setInstall(e.target.checked)} /> Install dependencies first</label>}
           </div>
-          <p className="hint">Runs execute this project's test command on the server. Only run projects you trust.</p>
+          <p className="hint">
+            Runs execute this project's test command on the server. Only run projects you trust.
+            {d.setup_cmd && " Tick \"Install dependencies first\" on the first run if tests need packages from requirements.txt / package.json."}
+          </p>
           {err && <p className="err">{err}</p>}
           <RunsTable runs={runs || []} />
         </div>

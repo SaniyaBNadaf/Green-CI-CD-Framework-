@@ -79,8 +79,14 @@ def measure(argv, cwd, timeout=1800, env=None):
     else:
         energy, method = cpu_s * WATTS_PER_CORE, "estimated"
     text = "".join(out)
+    avg_cpu = round(cpu_s / max(duration, 1e-6) * 100, 1)
+    if len(samples) < 2:
+        samples = [
+            {"t": 0.0, "cpu": 0.0, "mem": 0.0},
+            {"t": round(duration, 2), "cpu": avg_cpu, "mem": round(peak, 1)},
+        ]
     return {"exit_code": p.returncode, "timed_out": timed_out, "duration_s": round(duration, 2),
-            "cpu_seconds": round(cpu_s, 2), "avg_cpu_pct": round(cpu_s / max(duration, 1e-6) * 100, 1),
+            "cpu_seconds": round(cpu_s, 2), "avg_cpu_pct": avg_cpu,
             "peak_mem_mb": round(peak, 1), "energy_j": round(energy, 2), "energy_method": method,
             "samples": samples[-600:], "output_tail": text[-4000:], **parse_counts(text)}
 

@@ -6,7 +6,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "uvicorn",
-      "args": ["main:app", "--reload", "--port", "4000"],
+      "args": ["main:app", "--port", "4000"],
       "cwd": "${workspaceFolder}/backend",
       "python": "${workspaceFolder}/backend/venv/Scripts/python.exe",
       "console": "integratedTerminal"

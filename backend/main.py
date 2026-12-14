@@ -4,6 +4,7 @@ from typing import Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import db, detect, gitinfo, impact, runner
@@ -81,7 +82,7 @@ def _get(pid):
 
 
 def _busy(pid):
-    return pid in BACKFILLING or any(r["status"] in ("queued", "running") for r in db.list_runs(pid))
+    return pid in BACKFILLING or any(r["status"] in ("queued", "installing", "running") for r in db.list_runs(pid))
 
 
 # ---------------------------------------------------------------- projects
@@ -281,11 +282,20 @@ def start_runs(pid: str, body: RunIn):
 def _execute(p, jobs, body, analysis=None):
     analysis = analysis or p["analysis"]
     info, imp, head = p["detection"], analysis["impact"], analysis.get("head_sha")
-    try:
-        if body.install and info.get("setup_cmd"):
-            runner.measure(info["setup_cmd"], p["path"], timeout=body.timeout_s)  # not recorded
-    except Exception:
-        pass
+    if body.install and info.get("setup_cmd"):
+        for _, rid in jobs:
+            db.update_run(rid, "installing")
+        try:
+            setup_res = runner.measure(info["setup_cmd"], p["path"], timeout=body.timeout_s)
+            if setup_res["exit_code"] != 0:
+                msg = f"Dependency install failed (exit {setup_res['exit_code']}):\n{setup_res['output_tail'][-1000:]}"
+                for _, rid in jobs:
+                    db.update_run(rid, "failed", {"error": msg, "head_sha": head})
+                return
+        except Exception as e:
+            for _, rid in jobs:
+                db.update_run(rid, "failed", {"error": f"Dependency install failed: {e}", "head_sha": head})
+            return
     for mode, rid in jobs:
         db.update_run(rid, "running")
         try:
@@ -488,3 +498,7 @@ def _watch_loop():
 
 
 threading.Thread(target=_watch_loop, daemon=True).start()
+
+DIST_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "frontend", "dist"))
+if os.path.isdir(DIST_DIR):
+    app.mount("/", StaticFiles(directory=DIST_DIR, html=True), name="frontend")
