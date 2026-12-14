@@ -37,7 +37,7 @@ def init():
         project_id TEXT, sha TEXT, analysis TEXT, PRIMARY KEY(project_id, sha))""")
     if "auto_run" not in [r["name"] for r in _run("PRAGMA table_info(projects)", fetch=True)]:
         _run("ALTER TABLE projects ADD COLUMN auto_run INTEGER DEFAULT 0")
-    _run("UPDATE runs SET status='failed', result=? WHERE status IN ('queued','running')",
+    _run("UPDATE runs SET status='failed', result=? WHERE status IN ('queued','installing','running')",
          (json.dumps({"error": "Server restarted during run"}),))
     _run("UPDATE projects SET status='failed', error='Server restarted during setup' WHERE status='cloning'")
 
